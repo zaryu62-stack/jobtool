@@ -1,0 +1,6 @@
+# 매번 새로 만들어지는 결과물은 저장소에 올리지 않음
+raw_list.json
+*.csv
+details/
+__pycache__/
+run_log.txt
