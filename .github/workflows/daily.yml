@@ -1,0 +1,44 @@
+# 매일 아침 GitHub 클라우드에서 2→3→4단계를 실행하는 설정 (PC가 꺼져 있어도 동작)
+name: 채용공고 매일 업데이트
+
+on:
+  schedule:
+    - cron: "17 0 * * *"   # 매일 UTC 00:17 = 한국시간 09:17 (GitHub 사정으로 조금 늦을 수 있음)
+  workflow_dispatch:        # Actions 화면에서 'Run workflow' 버튼으로 바로 실행 가능
+
+permissions:
+  contents: write           # 실행 후 기록 파일(notion_seen.json)을 저장소에 다시 저장하기 위해 필요
+
+concurrency:
+  group: daily-update       # 두 번이 겹쳐 실행되지 않게 함
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TZ: Asia/Seoul                      # 마감일·추가일을 한국 날짜 기준으로 계산
+      PYTHONIOENCODING: utf-8
+      DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}   # 키는 코드가 아니라 GitHub Secrets에 보관
+      NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+      NOTION_PAGE_ID: ${{ secrets.NOTION_PAGE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 2단계 - 공고 받기·필터
+        run: python step2_fetch_filter.py
+      - name: 3단계 - 키워드 점검
+        run: python step3_check.py
+      - name: 4단계 - 노션에 쌓기
+        run: python step4_notion.py
+
+      - name: 기록 파일 저장 (지운 공고가 되살아나지 않게)
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add notion_seen.json notion_config.json
+          git diff --cached --quiet || (git commit -m "기록 갱신 $(date +%F)" && git push)
